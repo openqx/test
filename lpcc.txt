@@ -1,0 +1,741 @@
+###########################################################################################################################################################
+# Assignment 1: Generate Symbol table, Literal table, Pool table & Intermediate code of a two-pass Assembler for the given Assembly language source code. #
+###########################################################################################################################################################
+
+
+import java.util.*;
+
+public class TwoPassAssembler {
+
+    public static void main(String[] args) {
+
+        String[] source = {
+                "START 100",
+                "A DC 01",
+                "LOAD A",
+                "LOAD C",
+                "ADD ='5'",
+                "ADD D",
+                "ORIGIN A+2",
+                "MULT ='10'",
+                "ADD L",
+                "LTORG",
+                "='5'",
+                "='10'",
+                "L ADD ='5'",
+                "ADD B",
+                "B DS 1",
+                "C EQU B",
+                "A DS 1",
+                "END"
+        };
+
+        Map<String, Integer> symTab = new LinkedHashMap<>();
+        List<String> litTab = new ArrayList<>();
+        List<Integer> litAddr = new ArrayList<>();
+        List<Integer> poolTab = new ArrayList<>();
+        List<String> ic = new ArrayList<>();
+
+        int LC = 0;
+        poolTab.add(0);
+
+        for (String line : source) {
+
+            line = line.replace(",", "");
+            String[] parts = line.split(" ");
+
+            // START
+            if (parts[0].equals("START")) {
+                LC = Integer.parseInt(parts[1]);
+                ic.add("(AD,01) (C," + LC + ")");
+            }
+
+            // END
+            else if (parts[0].equals("END")) {
+                ic.add("(AD,02)");
+
+                for (int i = 0; i < litTab.size(); i++) {
+                    if (litAddr.get(i) == -1) {
+                        litAddr.set(i, LC++);
+                    }
+                }
+            }
+
+            // ORIGIN
+            else if (parts[0].equals("ORIGIN")) {
+                String[] exp = parts[1].split("\\+");
+                LC = symTab.get(exp[0]) + Integer.parseInt(exp[1]);
+                ic.add("(AD,03) (C," + LC + ")");
+            }
+
+            // LTORG
+            else if (parts[0].equals("LTORG")) {
+                ic.add("(AD,05)");
+
+                for (int i = 0; i < litTab.size(); i++) {
+                    if (litAddr.get(i) == -1) {
+                        litAddr.set(i, LC++);
+                    }
+                }
+                poolTab.add(litTab.size());
+            }
+
+            // EQU
+            else if (parts[0].equals("EQU")) {
+                symTab.put(parts[0], symTab.get(parts[2]));
+                ic.add("(AD,04)");
+            }
+
+            else {
+
+                // Label
+                if (parts.length == 3) {
+                    symTab.put(parts[0], LC);
+                    parts = Arrays.copyOfRange(parts, 1, parts.length);
+                }
+
+                String op = parts[0];
+
+                if (op.equals("DC")) {
+                    ic.add(LC + " (DL,02) (C," + parts[1] + ")");
+                    LC++;
+                }
+
+                else if (op.equals("DS")) {
+                    ic.add(LC + " (DL,01) (C," + parts[1] + ")");
+                    LC += Integer.parseInt(parts[1]);
+                }
+
+                else {
+                    String code = LC + " (" + op + ")";
+
+                    for (int i = 1; i < parts.length; i++) {
+
+                        if (parts[i].startsWith("=")) {
+                            if (!litTab.contains(parts[i])) {
+                                litTab.add(parts[i]);
+                                litAddr.add(-1);
+                            }
+                            code += " " + parts[i];
+                        }
+
+                        else {
+                            if (!symTab.containsKey(parts[i])) {
+                                symTab.put(parts[i], -1);
+                            }
+                            code += " " + parts[i];
+                        }
+                    }
+
+                    ic.add(code);
+                    LC++;
+                }
+            }
+        }
+
+        // OUTPUT
+
+        System.out.println("\nINTERMEDIATE CODE");
+        for (String s : ic) System.out.println(s);
+
+        System.out.println("\nSYMBOL TABLE");
+        for (String s : symTab.keySet())
+            System.out.println(s + " -> " + symTab.get(s));
+
+        System.out.println("\nLITERAL TABLE");
+        for (int i = 0; i < litTab.size(); i++)
+            System.out.println(litTab.get(i) + " -> " + litAddr.get(i));
+
+        System.out.println("\nPOOL TABLE");
+        for (int i = 0; i < poolTab.size(); i++)
+            System.out.println(poolTab.get(i) + 1);
+    }
+}
+############################################################################################################################################
+
+
+MOT = {
+    'STOP':('IS','00'), 'ADD':('IS','01'), 'SUB':('IS','02'),
+    'MOVER':('IS','04'), 'MOVEM':('IS','05'), 'READ':('IS','09'),
+    'PRINT':('IS','10'), 'DS':('DL','01'), 'DC':('DL','02'),
+    'START':('AD','01'), 'END':('AD','02'), 'LTORG':('AD','05'),
+}
+REGS = {'AREG':1, 'BREG':2, 'CREG':3, 'DREG':4}
+
+# source code
+source = [
+    "START 100",
+    "READ A",
+    "MOVER AREG,='5'",
+    "ADD AREG,B",
+    "PRINT AREG",
+    "LTORG",
+    "A DS 1",
+    "B DC 10",
+    "END"
+]
+
+symtab = {}
+littab = []
+pooltab = []
+ic = []
+lc = 0
+
+for line in source:
+    parts = line.replace(',', ' ').split()
+
+    # Separate label / opcode / operands
+    if parts[0] in MOT:
+        label, opcode, operands = '', parts[0], parts[1:]
+    else:
+        label, opcode = parts[0], parts[1] if len(parts) > 1 else ''
+        operands = parts[2:]
+
+    if label:
+        symtab[label] = lc
+
+    # Handle each directive / instruction
+    if opcode == 'START':
+        lc = int(operands[0])
+        ic.append(f"(AD,01) (C,{lc})")
+
+    elif opcode == 'DS':
+        ic.append(f"(S,{label}) (DL,01) (C,{operands[0]})")
+        lc += int(operands[0])
+
+    elif opcode == 'DC':
+        ic.append(f"(S,{label}) (DL,02) (C,{operands[0]})")
+        lc += 1
+
+    elif opcode in ('END', 'LTORG'):
+        pooltab.append(len(littab) + 1)
+        for lt in littab:
+            if lt['addr'] is None:
+                lt['addr'] = lc
+                lc += 1
+        code = '02' if opcode == 'END' else '05'
+        ic.append(f"(AD,{code})")
+
+    else:
+        _, code = MOT[opcode]
+        entry = f"(IS,{code})"
+        for op in operands:
+            if op in REGS:
+                entry += f" (R,{REGS[op]})"
+            elif op.startswith("='"):
+                if op not in [l['lit'] for l in littab]:
+                    littab.append({'lit': op, 'addr': None})
+                idx = next(i+1 for i,l in enumerate(littab) if l['lit'] == op)
+                entry += f" (L,{idx})"
+            else:
+                entry += f" (S,{op})"
+        ic.append(entry)
+        lc += 1
+
+# PRINT TABLES
+print("\n-- SYMBOL TABLE --")
+for sym, addr in symtab.items():
+    print(f"  {sym:10} {addr}")
+
+print("\n-- LITERAL TABLE --")
+for i, lt in enumerate(littab):
+    print(f"  {i+1}  {lt['lit']:10} {lt['addr']}")
+
+print("\n-- POOL TABLE --")
+for i, p in enumerate(pooltab):
+    print(f"  Pool {i+1} starts at literal index {p}")
+
+print("\n-- INTERMEDIATE CODE --")
+for line in ic:
+    print(" ", line)
+############################################################################################################################################
+
+
+
+############################################################################################################################################
+# Assignment 2: Design a two-pass Macro processor with suitable data structure (consider simple macro, Nested Macro, Macro with parameter) #
+############################################################################################################################################
+
+source = [
+    "MACRO",
+    "INCR &A,&B",
+    "MOVER AREG,&A",
+    "ADD AREG,&B",
+    "MEND",
+    "START 200",
+    "INCR X,Y",
+    "END"
+]
+
+MNT = {}
+MDT = []
+inter = []
+
+i = 0
+while i < len(source):
+    if source[i] == "MACRO":
+        i += 1
+        header = source[i].replace(',', ' ').split()
+        name, params = header[0], header[1:]
+        MNT[name] = {'mdt_index': len(MDT) + 1, 'params': params}
+        i += 1
+        while source[i] != "MEND":
+            MDT.append(source[i])
+            i += 1
+        MDT.append("MEND")
+    else:
+        inter.append(source[i])
+    i += 1
+
+expanded = []
+for line in inter:
+    tokens = line.replace(',', ' ').split()
+    if tokens[0] in MNT:
+        formals = MNT[tokens[0]]['params']
+        actuals = tokens[1:]
+        ALA = dict(zip(formals, actuals))
+        start = MNT[tokens[0]]['mdt_index'] - 1
+        for stmt in MDT[start:]:
+            if stmt == "MEND":
+                break
+            for f, a in ALA.items():
+                stmt = stmt.replace(f, a)
+            expanded.append(stmt)
+    else:
+        expanded.append(line)
+
+print("MNT:")
+for name, info in MNT.items():
+    print(f"  {name:10} MDT index={info['mdt_index']}  params={info['params']}")
+
+print("\nMDT:")
+for i, s in enumerate(MDT):
+    print(f"  {i+1}  {s}")
+
+print("\nIntermediate Code (after Pass 1):")
+for line in inter:
+    print(" ", line)
+
+print("\nExpanded Code (after Pass 2):")
+for line in expanded:
+    print(" ", line)
+
+
+#########################################################################################################################################
+
+
+
+
+
+import java.util.*;
+
+public class MacroProcessor {
+
+    public static void main(String[] args) {
+
+        // Source Program
+        String[] source = {
+
+                // Simple Macro
+                "MACRO",
+                "INCR",
+                "LOAD A",
+                "ADD 1",
+                "STORE A",
+                "MEND",
+
+                // Macro with Parameter
+                "MACRO",
+                "PRINT &X",
+                "LOAD &X",
+                "DISPLAY &X",
+                "MEND",
+
+                // Nested Macro
+                "MACRO",
+                "DOUBLE",
+                "INCR",
+                "INCR",
+                "MEND",
+
+                // Main Program
+                "START",
+                "INCR",
+                "PRINT NUM",
+                "DOUBLE",
+                "END"
+        };
+
+        // Macro Name Table
+        Map<String, List<String>> mnt = new LinkedHashMap<>();
+
+        List<String> mainCode = new ArrayList<>();
+
+        boolean macro = false;
+        String macroName = "";
+
+        // PASS 1
+        for (int i = 0; i < source.length; i++) {
+
+            String line = source[i];
+            String[] parts = line.split(" ");
+
+            // Start Macro
+            if (line.equals("MACRO")) {
+
+                macro = true;
+
+                i++;
+
+                parts = source[i].split(" ");
+
+                macroName = parts[0];
+
+                mnt.put(macroName, new ArrayList<>());
+            }
+
+            // End Macro
+            else if (line.equals("MEND")) {
+                macro = false;
+            }
+
+            // Store Macro Body
+            else if (macro) {
+                mnt.get(macroName).add(line);
+            }
+
+            // Main Program
+            else {
+                mainCode.add(line);
+            }
+        }
+
+        // Display Macro Table
+        System.out.println("\nMACRO TABLE");
+
+        for (String key : mnt.keySet()) {
+
+            System.out.println("\nMacro Name : " + key);
+
+            for (String s : mnt.get(key)) {
+                System.out.println(s);
+            }
+        }
+
+        // PASS 2
+        System.out.println("\nEXPANDED CODE");
+
+        for (String line : mainCode) {
+
+            expand(line, mnt);
+        }
+    }
+
+    // Function to Expand Macro
+    static void expand(String line, Map<String, List<String>> mnt) {
+
+        String[] parts = line.split(" ");
+
+        // If macro exists
+        if (mnt.containsKey(parts[0])) {
+
+            List<String> body = mnt.get(parts[0]);
+
+            for (String stmt : body) {
+
+                // Parameter Replacement
+                if (parts.length > 1) {
+                    stmt = stmt.replace("&X", parts[1]);
+                }
+
+                // Nested Macro Handling
+                expand(stmt, mnt);
+            }
+        }
+
+        else {
+            System.out.println(line);
+        }
+    }
+}
+
+#########################################################################################################################################
+# Assignment 3: Write a program to implement a lexical analyzer for parts of speech (for English language and ‘C’ programming language) #
+# using LEX (with Symbol Table and without Symbol Table)                                                                                #
+#########################################################################################################################################
+
+import re
+
+# -----------------------------
+# ENGLISH LANGUAGE ANALYZER
+# -----------------------------
+
+nouns = {"dog", "cat", "apple", "boy", "girl"}
+verbs = {"run", "eat", "sleep", "write", "play"}
+adjectives = {"big", "small", "red", "fast"}
+pronouns = {"he", "she", "they", "we", "i"}
+
+print("===== ENGLISH LEXICAL ANALYZER =====")
+
+sentence = input("Enter an English sentence: ").lower()
+
+words = sentence.replace(',', ' ').split()
+
+for word in words:
+
+    if word in nouns:
+        print(word, "-> Noun")
+
+    elif word in verbs:
+        print(word, "-> Verb")
+
+    elif word in adjectives:
+        print(word, "-> Adjective")
+
+    elif word in pronouns:
+        print(word, "-> Pronoun")
+
+    else:
+        print(word, "-> Unknown")
+
+
+# -----------------------------
+# C LANGUAGE LEXICAL ANALYZER
+# -----------------------------
+
+print("\n===== C LANGUAGE LEXICAL ANALYZER =====")
+
+keywords = {
+    "int", "float", "char", "if",
+    "else", "while", "for", "return",
+    "double", "void"
+}
+
+operators = {
+    '+', '-', '*', '/', '=',
+    '==', '<', '>', '<=', '>='
+}
+
+separators = {
+    '(', ')', '{', '}', ';', ','
+}
+
+symbol_table = {}
+
+code = input("\nEnter a C statement: ")
+
+# Tokenize input
+tokens = re.findall(r'\w+|==|<=|>=|[+\-*/=(){};,<>]', code)
+
+current_datatype = None
+
+print("\nTOKENS:")
+
+for token in tokens:
+
+    # KEYWORD
+    if token in keywords:
+        print(token, "-> Keyword")
+
+        if token in ["int", "float", "char", "double", "void"]:
+            current_datatype = token
+
+    # OPERATOR
+    elif token in operators:
+        print(token, "-> Operator")
+
+    # SEPARATOR
+    elif token in separators:
+        print(token, "-> Separator")
+
+    # CONSTANT
+    elif token.isdigit():
+        print(token, "-> Constant")
+
+    # IDENTIFIER
+    elif re.match(r'^[A-Za-z_]\w*$', token):
+
+        print(token, "-> Identifier")
+
+        # Add to symbol table
+        if token not in symbol_table:
+            symbol_table[token] = current_datatype
+
+    # INVALID TOKEN
+    else:
+        print(token, "-> Invalid")
+
+
+# -----------------------------
+# SYMBOL TABLE
+# -----------------------------
+
+print("\n===== SYMBOL TABLE =====")
+
+for identifier, datatype in symbol_table.items():
+    print(identifier, ":", datatype)
+
+
+#################################################################################################################################
+# Assignment 4: Write a program to evaluate arithmetic expressions, built-in functions, and variables using YACC specification. #
+#################################################################################################################################
+
+import math
+
+# Dictionary to store variables
+variables = {}
+
+print("===== Arithmetic Expression Evaluator =====")
+print("Type 'exit' to quit\n")
+
+while True:
+
+    expr = input("Enter expression: ")
+
+    if expr.lower() == "exit":
+        break
+
+    try:
+        # Variable assignment
+        if "=" in expr:
+
+            var, value = expr.split("=")
+
+            var = var.strip()
+
+            # Evaluate right side expression
+            result = eval(value, {"__builtins__": None}, {
+                **math.__dict__,
+                **variables
+            })
+
+            variables[var] = result
+
+            print(var, "=", result)
+
+        else:
+            # Evaluate normal expression
+            result = eval(expr, {"__builtins__": None}, {
+                **math.__dict__,
+                **variables
+            })
+
+            print("Result =", result)
+
+    except Exception as e:
+        print("Error:", e)
+
+
+#########################################################################################################################################
+# Assignment 5: Write a program to generate three address code for the expression. Consider ‘C’ programming Language for the expression #
+#########################################################################################################################################
+
+# Three Address Code Generator
+#a+b*c
+expression = input("Enter expression: ")
+
+operators = ['+', '-', '*', '/']
+
+temp_count = 1
+
+print("\nThree Address Code:\n")
+
+while True:
+
+    found = False
+
+    for op in operators:
+
+        for i in range(len(expression)):
+
+            if expression[i] == op:
+
+                left = expression[i - 1]
+                right = expression[i + 1]
+
+                temp = "t" + str(temp_count)
+
+                print(temp, "=", left, op, right)
+
+                # Replace subexpression with temp variable
+                expression = (
+                    expression[:i - 1]
+                    + temp
+                    + expression[i + 2:]
+                )
+
+                temp_count += 1
+
+                found = True
+
+                break
+
+        if found:
+            break
+
+    if not found:
+        break
+
+
+#############################################################################################################
+# Assignment 6: Write a program to apply various code optimization techniques for given three address code. #
+#############################################################################################################
+
+# Simple Code Optimization Program
+
+code = []
+
+n = int(input("Enter number of lines: "))
+
+print("Enter three address code:")
+
+for i in range(n):
+    line = input()
+    code.append(line)
+
+print("\nOptimized Code:\n")
+
+optimized = []
+
+for line in code:
+
+    # Remove statements like x = x
+    parts = line.split("=")
+
+    left = parts[0].strip()
+    right = parts[1].strip()
+
+    # Dead code elimination
+    if left == right:
+        continue
+
+    # Constant folding
+    try:
+
+        value = eval(right)
+
+        optimized.append(f"{left} = {value}")
+
+    except:
+
+        optimized.append(line)
+
+# Remove duplicate lines
+final_code = []
+
+for line in optimized:
+
+    if line not in final_code:
+        final_code.append(line)
+
+# Print optimized code
+for line in final_code:
+    print(line)
+
+#Enter number of lines: 5 input
+
+#a = 2 + 3
+#b = a
+#c = c
+#d = 4 * 5
+#a = 2 + 3
