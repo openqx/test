@@ -1,0 +1,732 @@
+/* Practical 3: Lexical Analyser using LEX
+   Compile:  lex p3_lexer.l
+             gcc lex.yy.c -ll -o lexer
+   Run:      ./lexer
+   Input:    type C code, press Ctrl+D to finish
+*/
+
+%{
+#include <stdio.h>
+int kw=0, id=0, num=0, op=0, punc=0;
+%}
+
+DIGIT   [0-9]
+LETTER  [a-zA-Z_]
+ID      {LETTER}({LETTER}|{DIGIT})*
+INT     {DIGIT}+
+FLOAT   {DIGIT}+"."{DIGIT}+
+
+%%
+
+"int"|"float"|"char"|"if"|"else"|"while"|"for"|"return"|"void"  {
+    printf("KEYWORD     : %s\n", yytext); kw++;
+}
+
+{FLOAT}  { printf("FLOAT NUM   : %s\n", yytext); num++; }
+{INT}    { printf("INTEGER     : %s\n", yytext); num++; }
+{ID}     { printf("IDENTIFIER  : %s\n", yytext); id++;  }
+
+"+"|"-"|"*"|"/"|"%"|"="  { printf("OPERATOR    : %s\n", yytext); op++;   }
+"=="|"!="|"<"|">"|"<="|">="  { printf("RELOP       : %s\n", yytext); op++; }
+
+"("|")"|"{"|"}"|";"|","  { printf("PUNCTUATION : %s\n", yytext); punc++; }
+
+[ \t\n]  { /* skip whitespace */ }
+.        { printf("UNKNOWN     : %s\n", yytext); }
+
+%%
+
+int yywrap() { return 1; }
+
+int main() {
+    printf("Enter C code below (Ctrl+D when done):\n");
+    printf("----------------------------------------\n");
+    yylex();
+    printf("\n========== SUMMARY ==========\n");
+    printf("Keywords    : %d\n", kw);
+    printf("Identifiers : %d\n", id);
+    printf("Numbers     : %d\n", num);
+    printf("Operators   : %d\n", op);
+    printf("Punctuation : %d\n", punc);
+    return 0;
+}
+/*
+vi filename.l (in terminal)
+lex filename.l
+gcc lex.yy.c -o output
+input:
+int main() {
+    int a = 10;
+    float b = 20.5;
+
+    if(a < b) {
+        a = a + 1;
+    }
+
+    return 0;
+}
+*/
+
+*********************************************************************************
+ additional codes 
+
+# Symbol Table with EQU and ORIGIN handling
+
+symbol_table = {}
+location_counter = 0
+
+print("Enter assembly statements")
+print("Type END to stop\n")
+
+while True:
+
+    line = input().strip()
+
+    if line == "END":
+        break
+
+    parts = line.split()
+
+    # START directive
+    if parts[0] == "START":
+
+        location_counter = int(parts[1])
+
+    # ORIGIN directive
+    elif parts[0] == "ORIGIN":
+
+        expr = parts[1]
+
+        if '+' in expr:
+
+            sym, val = expr.split('+')
+            location_counter = symbol_table[sym] + int(val)
+
+        elif '-' in expr:
+
+            sym, val = expr.split('-')
+            location_counter = symbol_table[sym] - int(val)
+
+        else:
+            location_counter = symbol_table[expr]
+
+    # EQU directive
+    elif "EQU" in parts:
+
+        symbol = parts[0]
+        expr = parts[2]
+
+        if '+' in expr:
+
+            sym, val = expr.split('+')
+            symbol_table[symbol] = symbol_table[sym] + int(val)
+
+        elif '-' in expr:
+
+            sym, val = expr.split('-')
+            symbol_table[symbol] = symbol_table[sym] - int(val)
+
+        else:
+            symbol_table[symbol] = symbol_table[expr]
+
+    # Normal label handling
+    else:
+
+        if len(parts) > 1:
+
+            label = parts[0]
+
+            symbol_table[label] = location_counter
+
+        location_counter += 1
+
+
+# Print Symbol Table
+print("\nSYMBOL TABLE\n")
+
+for symbol, address in symbol_table.items():
+    print(symbol, ":", address)
+
+    #input
+    START 100
+A DS 1
+B DS 1
+C EQU A+5
+ORIGIN C+2
+D DS 1
+END
+
+*********************************************************************************
+    # Three Address Code for IF ELSE
+
+print("===== THREE ADDRESS CODE GENERATOR =====\n")
+
+# Input condition
+op1 = input("Enter first operand: ")
+operator = input("Enter operator (<, >, ==): ")
+op2 = input("Enter second operand: ")
+
+# Input statements
+if_stmt = input("Enter IF statement: ")
+else_stmt = input("Enter ELSE statement: ")
+
+print("\nThree Address Code:\n")
+
+print(f"if {op1} {operator} {op2} goto L1")
+
+print("goto L2")
+
+print(f"L1: {if_stmt}")
+
+print("goto L3")
+
+print(f"L2: {else_stmt}")
+
+print("L3: End")
+# input
+Enter first operand: a
+Enter operator (<, >, ==): <
+Enter second operand: b
+
+Enter IF statement: x = a + b
+Enter ELSE statement: x = a - b
+
+
+
+*********************************************************************************
+
+# TAC Generation for Conditional Statement
+# TAC Generation for Conditional Statement with User Input
+
+print("===== THREE ADDRESS CODE GENERATOR =====\n")
+
+# Input condition
+left = input("Enter left operand: ")
+operator = input("Enter relational operator (<, >, ==): ")
+right1 = input("Enter first operand of expression: ")
+arith_op = input("Enter arithmetic operator (+, -, *, /): ")
+right2 = input("Enter second operand of expression: ")
+
+# Input assignment
+result_var = input("Enter result variable: ")
+val1 = input("Enter first operand for assignment: ")
+assign_op = input("Enter operator for assignment (*, +, -, /): ")
+val2 = input("Enter second operand for assignment: ")
+
+print("\nThree Address Code:\n")
+
+# Generate TAC
+print(f"t1 = {right1} {arith_op} {right2}")
+
+print(f"if {left} {operator} t1 goto L1")
+
+print("goto L2")
+
+print(f"L1: t2 = {val1} {assign_op} {val2}")
+
+print(f"{result_var} = t2")
+
+print("L2: End")
+
+#input
+Enter left operand: A
+Enter relational operator (<, >, ==): <
+Enter first operand of expression: B
+Enter arithmetic operator (+, -, *, /): +
+Enter second operand of expression: C
+
+Enter result variable: X
+Enter first operand for assignment: Y
+Enter operator for assignment (*, +, -, /): *
+Enter second operand for assignment: Z
+
+
+*********************************************************************************
+
+# Nested Macro Expansion in Python
+
+# Define Macro Table
+macros = {
+    "INCR": ["ADD AREG, ONE"],
+
+    "DOUBLE": [
+        "INCR",
+        "ADD AREG, ONE"
+    ],
+
+    "TRIPLE": [
+        "DOUBLE",
+        "ADD AREG, ONE"
+    ]
+}
+
+# Function for macro expansion
+def expand_macro(name):
+
+    if name not in macros:
+        print(name)
+        return
+
+    for line in macros[name]:
+
+        # Check nested macro
+        if line in macros:
+            expand_macro(line)
+
+        else:
+            print(line)
+
+
+print("Available Macros:")
+for m in macros:
+    print(m)
+
+macro_name = input("\nEnter macro name to expand: ")
+
+print("\nExpanded Code:\n")
+
+expand_macro(macro_name)
+
+
+*********************************************************************************
+# Intermediate Code Generation input a+b*c-d
+
+expression = input("Enter expression: ")
+
+operators = ['*', '/', '+', '-']
+
+temp_count = 1
+
+print("\nIntermediate Code:\n")
+
+while True:
+
+    found = False
+
+    for op in operators:
+
+        for i in range(len(expression)):
+
+            if expression[i] == op:
+
+                left = expression[i - 1]
+                right = expression[i + 1]
+
+                temp = "t" + str(temp_count)
+
+                print(temp, "=", left, op, right)
+
+                # Replace subexpression with temp variable
+                expression = (
+                    expression[:i - 1]
+                    + temp
+                    + expression[i + 2:]
+                )
+
+                temp_count += 1
+
+                found = True
+
+                break
+
+        if found:
+            break
+
+    if not found:
+        break
+
+
+*********************************************************************************
+# Semantic Analyzer for English Grammar with Symbol Table
+
+# Symbol table storing words and their parts of speech
+symbol_table = {
+    "he": "Pronoun",
+    "she": "Pronoun",
+    "boy": "Noun",
+    "girl": "Noun",
+    "dog": "Noun",
+    "cat": "Noun",
+    "eats": "Verb",
+    "runs": "Verb",
+    "plays": "Verb",
+    "apple": "Object",
+    "ball": "Object",
+    "food": "Object"
+}
+
+print("===== Semantic Analyzer for English Grammar =====")
+
+sentence = input("Enter a sentence: ").lower()
+
+words = sentence.split()
+
+print("\nSymbol Table:\n")
+print("Word\t\tType")
+print("----------------------")
+
+for word in words:
+    if word in symbol_table:
+        print(word, "\t\t", symbol_table[word])
+    else:
+        print(word, "\t\tUnknown")
+
+print("\nSemantic Analysis Result:\n")
+
+# Simple grammar rule:
+# Subject + Verb + Object
+# Example: boy eats apple
+
+if len(words) == 3:
+
+    subject = words[0]
+    verb = words[1]
+    obj = words[2]
+
+    if subject in symbol_table and verb in symbol_table and obj in symbol_table:
+
+        if symbol_table[subject] in ["Noun", "Pronoun"] and symbol_table[verb] == "Verb" and symbol_table[obj] == "Object":
+            print("Sentence is semantically correct.")
+
+        else:
+            print("Sentence is semantically incorrect.")
+
+    else:
+        print("Sentence contains unknown words.")
+
+else:
+    print("Invalid sentence structure.")
+
+
+*********************************************************************************
+# Recognize Identifiers and Keywords in C Language input he is student
+
+import re
+
+# List of C keywords
+keywords = {
+    "int", "float", "char", "if",
+    "else", "while", "for",
+    "return", "double", "void"
+}
+
+print("===== C LANGUAGE ANALYZER =====\n")
+
+statement = input("Enter C statement: ")
+
+# Extract tokens
+tokens = re.findall(r'\w+', statement)
+
+print("\nResult:\n")
+
+for token in tokens:
+
+    # Check keyword
+    if token in keywords:
+        print(token, "-> Keyword")
+
+    # Check identifier
+    elif re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', token):
+        print(token, "-> Identifier")
+
+    else:
+        print(token, "-> Invalid")
+
+
+*********************************************************************************
+# PASS 2 : Generate Final Machine Code
+
+# MOT (Machine Opcode Table)
+MOT = {
+    "ADD": "01",
+    "SUB": "02",
+    "MULT": "03",
+    "MOVER": "04",
+    "MOVEM": "05",
+    "COMP": "06",
+    "BC": "07",
+    "DIV": "08",
+    "READ": "09",
+    "PRINT": "10"
+}
+
+# Register Table
+REG = {
+    "AREG": "1",
+    "BREG": "2",
+    "CREG": "3",
+    "DREG": "4"
+}
+
+# Symbol Table
+SYMTAB = {
+    "A": 100,
+    "B": 101,
+    "C": 102
+}
+
+print("===== PASS 2 MACHINE CODE GENERATOR =====\n")
+
+n = int(input("Enter number of instructions: "))
+
+print("\nEnter Intermediate Code:\n")
+
+for i in range(n):
+
+    line = input()
+
+    parts = line.replace(',', ' ').split()
+
+    instruction = parts[0]
+
+    # READ / PRINT
+    if instruction in ["READ", "PRINT"]:
+
+        symbol = parts[1]
+
+        print(MOT[instruction],
+              "00",
+              SYMTAB[symbol])
+
+    # Instructions with register
+    else:
+
+        register = parts[1]
+        symbol = parts[2]
+
+        print(MOT[instruction],
+              REG[register],
+              SYMTAB[symbol])
+#input 
+Enter number of instructions: 3
+
+MOVER AREG, A
+ADD BREG, B
+PRINT C
+
+
+*********************************************************************************
+# Design MNT and MDT Tables
+
+# MNT = Macro Name Table
+# MDT = Macro Definition Table
+
+mnt = []
+mdt = []
+
+print("===== MACRO PROCESSOR =====\n")
+
+n = int(input("Enter number of macro lines: "))
+
+print("\nEnter macro definition:\n")
+
+mdt_index = 1
+
+for i in range(n):
+
+    line = input()
+
+    parts = line.split()
+
+    # MACRO statement
+    if parts[0] == "MACRO":
+        continue
+
+    # Macro name line
+    elif len(parts) > 1 and parts[1].startswith("&"):
+
+        macro_name = parts[0]
+
+        # Store in MNT
+        mnt.append([macro_name, mdt_index])
+
+        # Store in MDT
+        mdt.append(line)
+
+        mdt_index += 1
+
+    else:
+
+        # Store normal macro body
+        mdt.append(line)
+
+        mdt_index += 1
+
+
+# Print MNT
+print("\n===== MNT =====\n")
+
+print("Macro Name\tMDT Index")
+
+for entry in mnt:
+    print(entry[0], "\t\t", entry[1])
+
+
+# Print MDT
+print("\n===== MDT =====\n")
+
+index = 1
+
+for line in mdt:
+    print(index, "\t", line)
+    index += 1
+
+#input
+Enter number of macro lines: 5
+
+MACRO
+INCR &ARG1
+ADD AREG, &ARG1
+SUB BREG, &ARG1
+MEND
+
+
+*********************************************************************************
+# Macro Expansion Program expanded code
+
+# Macro Definition Table (MDT)
+mdt = {
+    "INCR": [
+        "ADD AREG, ONE"
+    ],
+
+    "DOUBLE": [
+        "ADD AREG, ONE",
+        "ADD AREG, ONE"
+    ]
+}
+
+print("===== MACRO EXPANSION =====\n")
+
+print("Available Macros:")
+
+for macro in mdt:
+    print(macro)
+
+macro_call = input("\nEnter macro call: ")
+
+print("\nExpanded Code:\n")
+
+# Check macro exists
+if macro_call in mdt:
+
+    for line in mdt[macro_call]:
+        print(line)
+
+else:
+    print("Macro not found")
+
+*********************************************************************************
+# Identify Parts of Speech using Lexical Analysis
+
+# Dictionaries for parts of speech
+nouns = {
+    "boy", "girl", "dog",
+    "cat", "apple", "car"
+}
+
+verbs = {
+    "runs", "eats", "plays",
+    "drives", "writes"
+}
+
+adjectives = {
+    "big", "small", "red",
+    "fast", "happy"
+}
+
+pronouns = {
+    "he", "she", "they",
+    "we", "i"
+}
+
+print("===== PARTS OF SPEECH IDENTIFIER =====\n")
+
+sentence = input("Enter sentence: ").lower()
+
+# Lexical analysis (tokenization)
+words = sentence.replace(',', ' ').split()
+
+print("\nResult:\n")
+
+for word in words:
+
+    # Check noun
+    if word in nouns:
+        print(word, "-> Noun")
+
+    # Check verb
+    elif word in verbs:
+        print(word, "-> Verb")
+
+    # Check adjective
+    elif word in adjectives:
+        print(word, "-> Adjective")
+
+    # Check pronoun
+    elif word in pronouns:
+        print(word, "-> Pronoun")
+
+    # Unknown word
+    else:
+        print(word, "-> Unknown")
+
+ # input he drives red car
+
+*********************************************************************************
+# Error Reporting in Assembly Language Program
+
+# Valid mnemonics
+mnemonics = {
+    "START", "MOVER", "MOVEM",
+    "ADD", "SUB", "MULT",
+    "COMP", "BC", "DIV",
+    "READ", "PRINT", "STOP", "END"
+}
+
+print("===== ASSEMBLY LANGUAGE ERROR REPORTER =====\n")
+
+n = int(input("Enter number of lines: "))
+
+print("\nEnter assembly program:\n")
+
+line_no = 1
+
+for i in range(n):
+
+    line = input()
+
+    parts = line.split()
+
+    # Empty line
+    if len(parts) == 0:
+        continue
+
+    instruction = parts[0]
+
+    # Check mnemonic validity
+    if instruction not in mnemonics:
+
+        print("Error at line", line_no)
+        print("Invalid mnemonic:", instruction)
+
+    # Check missing operands
+    elif instruction not in ["STOP", "END"]:
+
+        if len(parts) < 2:
+
+            print("Error at line", line_no)
+            print("Missing operand")
+
+    line_no += 1
+
+print("\nProgram checking completed.")
+
+#input:
+Enter number of lines: 4
+
+START 100
+MOVER AREG
+ADDD BREG, A
+STOP
+*********************************************************************************
